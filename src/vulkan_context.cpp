@@ -74,7 +74,14 @@ static VkInstance make_instance() {
 }
 static std::vector<VkPhysicalDevice> physical_devices(VkInstance instance) {
     uint32_t count{};
-    check(vkEnumeratePhysicalDevices(instance, &count, nullptr), "enumerate device count");
+    const VkResult result = vkEnumeratePhysicalDevices(instance, &count, nullptr);
+#ifdef _WIN32
+    if (result == VK_ERROR_INITIALIZATION_FAILED)
+        throw std::runtime_error("enumerate device count: VkResult=-3 (VK_ERROR_INITIALIZATION_FAILED). "
+                                 "Run vulkaninfo --summary in the same Windows session. For NVIDIA, check the current "
+                                 "driver model in nvidia-smi; CUDA can work in TCC while Vulkan cannot see the GPU.");
+#endif
+    check(result, "enumerate device count");
     std::vector<VkPhysicalDevice> devices(count);
     if (count)
         check(vkEnumeratePhysicalDevices(instance, &count, devices.data()), "enumerate devices");

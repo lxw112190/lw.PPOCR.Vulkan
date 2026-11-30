@@ -23,6 +23,7 @@
     <Reference Include="System.Web.Extensions"/>
     <Compile Include="Program.cs"/><Compile Include="MainForm.cs"/>
     <Compile Include="ImageCanvas.cs"/><Compile Include="NativeOcr.cs"/>
+    <Compile Include="DeviceDiagnostics.cs"/>
     <None Include="App.config"/>
     <ModelAsset Include="..\..\models\ppocrv6-tiny\**\*.json"/>
     <ModelAsset Include="..\..\models\ppocrv6-tiny\**\*.bin"/>

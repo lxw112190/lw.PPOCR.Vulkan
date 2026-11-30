@@ -45,7 +45,7 @@ if(WIN32)
       install(FILES "${csharp_output}" DESTINATION .)
       set(winforms_dir "${CMAKE_CURRENT_SOURCE_DIR}/examples/winforms")
       set(winforms_sources "${winforms_dir}/Program.cs" "${winforms_dir}/MainForm.cs"
-        "${winforms_dir}/ImageCanvas.cs" "${winforms_dir}/NativeOcr.cs")
+        "${winforms_dir}/ImageCanvas.cs" "${winforms_dir}/NativeOcr.cs" "${winforms_dir}/DeviceDiagnostics.cs")
       set(winforms_output "${CMAKE_CURRENT_BINARY_DIR}/examples/lw.PPOCR.Vulkan.WinFormsDemo.exe")
       file(TO_NATIVE_PATH "${winforms_output}" winforms_output_native)
       set(winforms_native_sources)

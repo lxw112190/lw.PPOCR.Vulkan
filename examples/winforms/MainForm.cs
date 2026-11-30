@@ -25,6 +25,9 @@ namespace Lw.PPOCR.VulkanDemo {
         private readonly Button init=Button("初始化 / 重载",128),release=Button("释放引擎",100),open=Button("选择图片",100),
             run=Button("整图 OCR",105),recognize=Button("框选仅识别",112),clearRoi=Button("清除框选",100),
             refresh=Button("刷新设备",100),browse=Button("模型目录",100),copy=Button("复制文字",100),save=Button("保存 JSON",108);
+        private readonly Button diagnose=Button("GPU 诊断",100),copyDiagnostics=Button("复制诊断",100);
+        private readonly TabPage diagnosticPage=new TabPage("GPU 诊断");
+        private readonly TextBox diagnosticReport=new TextBox {Multiline=true,ReadOnly=true,Dock=DockStyle.Fill,ScrollBars=ScrollBars.Vertical};
         private readonly ImageCanvas canvas=new ImageCanvas {Dock=DockStyle.Fill};
         private readonly TextBox text=new TextBox {Multiline=true,ReadOnly=true,Dock=DockStyle.Fill,ScrollBars=ScrollBars.Both};
         private readonly TextBox json=new TextBox {Multiline=true,ReadOnly=true,Dock=DockStyle.Fill,ScrollBars=ScrollBars.Both,WordWrap=false};
@@ -59,7 +62,8 @@ namespace Lw.PPOCR.VulkanDemo {
         }
         private void BuildLayout() {
             var deviceRow=Row(); deviceRow.Controls.Add(Caption("Vulkan GPU（可直接填编号）")); deviceRow.Controls.Add(gpu);
-            deviceRow.Controls.Add(refresh); deviceRow.Controls.Add(new Label {Text="PP-OCRv6 · Vulkan FP32",AutoSize=true,Margin=new Padding(12,8,0,0)});
+            deviceRow.Controls.Add(refresh); deviceRow.Controls.Add(diagnose);
+            deviceRow.Controls.Add(new Label {Text="PP-OCRv6 · Vulkan FP32",AutoSize=true,Margin=new Padding(12,8,0,0)});
             var modelRow=Row(); modelRow.Controls.Add(Caption("模型"));modelRow.Controls.Add(modelVariant);modelRow.Controls.Add(modelRoot);modelRow.Controls.Add(browse);
             var paramsRow=Row(); paramsRow.Controls.Add(Caption("DET 长边上限"));paramsRow.Controls.Add(side);
             paramsRow.Controls.Add(Caption("二值阈值"));paramsRow.Controls.Add(bitmapThreshold);
@@ -76,6 +80,10 @@ namespace Lw.PPOCR.VulkanDemo {
             var pageText=new TabPage("文字结果");pageText.Controls.Add(text);tabs.TabPages.Add(pageText);
             var pageJson=new TabPage("详细 JSON");pageJson.Controls.Add(json);tabs.TabPages.Add(pageJson);
             var pageGrid=new TabPage("结果列表 / 置信度");pageGrid.Controls.Add(grid);tabs.TabPages.Add(pageGrid);
+            var diagnosticActions=new FlowLayoutPanel {Dock=DockStyle.Bottom,AutoSize=true};
+            diagnosticActions.Controls.Add(copyDiagnostics);
+            diagnosticPage.Controls.Add(diagnosticReport);diagnosticPage.Controls.Add(diagnosticActions);
+            tabs.TabPages.Add(diagnosticPage);
             grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;
             grid.Columns.Add("index","序号");grid.Columns[0].FillWeight=15;
             grid.Columns.Add("text","文字");grid.Columns[1].FillWeight=65;
@@ -92,6 +100,8 @@ namespace Lw.PPOCR.VulkanDemo {
         private void WireEvents() {
             modelVariant.SelectedIndexChanged+=delegate {modelRoot.Text=Path.Combine(options.Root,"models/onnx/ppocrv6-"+modelVariant.Text.ToLowerInvariant());};
             refresh.Click+=delegate {TryUi(delegate {LoadDevices();});};
+            diagnose.Click+=RefreshDiagnostics;
+            copyDiagnostics.Click+=CopyDiagnostics;
             browse.Click+=delegate {using(var d=new FolderBrowserDialog()) {d.SelectedPath=modelRoot.Text;if(d.ShowDialog(this)==DialogResult.OK) modelRoot.Text=d.SelectedPath;}};
             open.Click+=delegate {using(var d=new OpenFileDialog {Filter="图片|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff",CheckFileExists=true}) {
                 if(d.ShowDialog(this)==DialogResult.OK) TryUi(delegate {LoadImage(d.FileName);});}};
@@ -126,12 +136,25 @@ namespace Lw.PPOCR.VulkanDemo {
         private void LoadDevices() {
             loading=true;
             try {
-                devices=Native.Devices();gpu.Items.Clear();foreach(var info in devices) gpu.Items.Add(info);
+                devices.Clear();gpu.Items.Clear();gpu.Text="";dirty=true;
+                devices=Native.Devices();foreach(var info in devices) gpu.Items.Add(info);
                 if(devices.Count>0) {gpu.SelectedIndex=0;status.Text="找到 "+devices.Count+" 个 Vulkan 设备；请选择设备后初始化";}
-                else {gpu.Text="";status.Text="没有可用的 Vulkan 设备，请检查显卡驱动";}
+                else {status.Text="没有可用的 Vulkan 设备。请点击“GPU 诊断”。";}
                 Text="lw.PPOCR.Vulkan "+Native.Utf8(Native.lwvk_version())+" — WinForms 测试";
-                dirty=true;
             } finally {loading=false;UpdateEnabled();}
+        }
+        private void RefreshDiagnostics(object sender,EventArgs e) {
+            if (busy) return;
+            tabs.SelectedTab=diagnosticPage;
+            diagnosticReport.Clear();
+            status.Text="正在检查 Vulkan 设备和 NVIDIA 驱动模式…";
+            StartJob(DeviceDiagnostics.Collect,report=> {
+                diagnosticReport.Text=report;
+                status.Text="GPU 诊断已完成，可复制报告。";
+            },null);
+        }
+        private void CopyDiagnostics(object sender,EventArgs e) {
+            if (diagnosticReport.TextLength>0) TryUi(()=>Clipboard.SetText(diagnosticReport.Text));
         }
         private uint DeviceIndex() {
             if(gpu.SelectedItem is DeviceInfo && gpu.Text==gpu.SelectedItem.ToString()) return ((DeviceInfo)gpu.SelectedItem).device_index;
@@ -212,6 +235,7 @@ namespace Lw.PPOCR.VulkanDemo {
             run.Enabled=!busy && !dirty && session!=null && canvas.Image!=null;
             recognize.Enabled=run.Enabled && !canvas.Selection.IsEmpty;clearRoi.Enabled=!busy && !canvas.Selection.IsEmpty;
             canvas.Enabled=!busy;copy.Enabled=!busy && lastText.Length>0;save.Enabled=!busy && lastJson.Length>0;
+            diagnose.Enabled=!busy;copyDiagnostics.Enabled=!busy && diagnosticReport.TextLength>0;
             UseWaitCursor=busy;
         }
         private void StartJob<T>(Func<T> worker,Action<T> success,Action after) {
@@ -228,8 +252,13 @@ namespace Lw.PPOCR.VulkanDemo {
         private void Failure(Exception ex) {
             status.Text="失败："+ex.Message;
             if(options.Smoke) {ExitCode=1;WriteReport(new {ok=false,error=ex.ToString()});closePending=true;if(!busy) Close();}
-            else if(!closePending) MessageBox.Show(this,ex.Message+"\n\n请核对 GPU 编号、模型目录，以及程序旁的 lw.PPOCR.Vulkan.dll / 显卡驱动。",
-                "测试失败",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            else if(!closePending) {
+                string hint=DeviceDiagnostics.IsVulkanDiscoveryError(ex) ?
+                    "Vulkan 设备枚举失败。请点击“GPU 诊断”，查看 Loader 和当前驱动模式。" :
+                    ex is DllNotFoundException || ex is BadImageFormatException || ex is EntryPointNotFoundException ?
+                    "原生库加载失败。请检查程序旁的 x64 lw.PPOCR.Vulkan.dll 及其依赖。也可打开“GPU 诊断”。" : "";
+                MessageBox.Show(this,ex.Message+(hint.Length==0?"":"\n\n"+hint),"测试失败",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            }
         }
         private void OnClosingForm(object sender,FormClosingEventArgs e) {
             if(busy) {e.Cancel=true;closePending=true;status.Text="正在等待当前原生调用结束后关闭；不会强行释放 GPU 资源。";return;}

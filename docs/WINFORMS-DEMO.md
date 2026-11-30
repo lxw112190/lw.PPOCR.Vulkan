@@ -14,6 +14,7 @@ Vulkan 1.1 驱动/loader。Windows 10 已本机验证，Win7 不在已验证范�
 
 - GPU：下拉选择 `[编号] 名称`，或直接填写数字编号。点击“刷新设备”重新枚举。
   编号不保证跨电脑/驱动不变，不做独显优先重排。无效编号报错，绝不静默换卡。
+- GPU 诊断可复制当前的 Vulkan 枚举结果、实际载入的 Loader 来源和版本，以及 NVIDIA 驱动版本、当前模式和下次重启模式。诊断只查询系统状态，模式切换和重启由管理员处理。
 - 模型：下拉选择 Tiny/Small/Medium，会填入相对程序目录的 ONNX 模型包位置，也可浏览或手填。
 - 初始化：选择设备、模型目录、DET 长边上限（32 的倍数，32..960）、检测/扩框/CLS 参数，
   点击“初始化 / 重载”。修改参数后必须重新初始化。
@@ -31,6 +32,12 @@ English: select a GPU or type its numeric ID, initialize, then run full OCR or d
 a text ROI for REC-only recognition. Settings changes require reinitialization.
 Assets are executable-directory-relative. The same pixels are used regardless of overlays.
 Closing waits for the active native call; it does not cancel GPU work.
+
+## 设备枚举失败
+
+`enumerate device count: VkResult=-3` 出现在 Vulkan 查询设备数量时。此时尚未选中 Vulkan 设备，先在同一账号和会话执行 `vulkaninfo --summary`，确认其中列出了目标显卡。若系统能枚举而应用失败，对照诊断报告中的 Loader 来源和版本。
+
+Windows 上的 NVIDIA TCC 适用于 CUDA 计算，CUDA 正常也可能遇到 Vulkan 无法枚举的问题。`当前模式` 是正在使用的模式，`下次重启模式` 是待生效的模式。需要图形接口时，由管理员核对 WDDM、厂商支持的部署配置和许可，并在维护窗口操作。 [NVIDIA 驱动模式说明](https://docs.nvidia.com/deploy/nvidia-smi/index.html) · [NVIDIA 621.14 Windows Vulkan 支持条件](https://docs.nvidia.com/datacenter/tesla/tesla-release-notes-620-70-06/index.html#api-support)
 
 ## 耗时与资源 / Timing and resources
 
